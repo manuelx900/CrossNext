@@ -66,6 +66,15 @@ REGISTRY = [
         "in the field since v1.0.0 asks for the literal firmware.bin, so they\n"
         "would stop finding any update at all.",
     ),
+    (
+        "src/main.cpp",
+        r"consolelocks::init\(\)",
+        "The stdio console's locks go back to being created by the session's\n"
+        "first ESP_LOGE, with internal RAM empty by then: lock_init_generic\n"
+        "aborts and the device reboots instead of printing the line (see\n"
+        "CrossNext 2.1.0, crash report of 2026-12-01). Nothing else calls\n"
+        "apps_local/console/ConsoleLocks.",
+    ),
 ]
 
 

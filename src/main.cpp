@@ -56,6 +56,7 @@
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "apps_local/Shelf.h"
 #include "apps_local/bookorbit/BookOrbit.h"
+#include "apps_local/console/ConsoleLocks.h"
 #include "apps_local/power/FrontlightSchedule.h"
 #include "apps_local/power/PowerButtonPolicy.h"
 #include "apps_local/power/PowerMenuActivity.h"
@@ -887,6 +888,11 @@ void setupDisplayAndFonts(bool seamless = false) {
 
 void setup() {
   BoardConfig::holdPowerRails();
+
+  // Before anything can log through ESP-IDF, while internal memory is
+  // plentiful: creates the locks the stdio console would otherwise allocate on
+  // its first byte, much later. See apps_local/console/ConsoleLocks.cpp.
+  consolelocks::init();
 
 #ifdef ENABLE_SERIAL_LOG
 #ifdef CROSSPOINT_WAIT_FOR_USB_SERIAL
