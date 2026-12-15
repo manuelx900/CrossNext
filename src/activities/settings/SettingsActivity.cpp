@@ -386,6 +386,7 @@ void SettingsActivity::selectCategory(const int categoryIndex) {
   std::optional<RenderLock> lock;
   if (!RenderLock::heldByCurrentTask()) lock.emplace();
   selectedCategoryIndex = categoryIndex;
+  const bool wasHome = categoryHome;
   categoryHome = false;
   if (!settingsListsReady || (categoryIndex == 1 && !readingResourcesReady)) {
     rebuildSettingsLists();
@@ -394,9 +395,11 @@ void SettingsActivity::selectCategory(const int categoryIndex) {
   const std::vector<SettingInfo>* categories[] = {&displaySettings, &readerSettings,       &controlsSettings,
                                                   &librarySettings, &connectivitySettings, &systemSettings,
                                                   &deviceSettings};
+  // Category switches start the list at the top (no per-tab memory here); a
+  // rebuild of the list already shown (a value just changed) keeps the viewport.
+  if (wasHome || currentSettings != categories[categoryIndex]) activeNav().top = 0;
   currentSettings = categories[categoryIndex];
   settingsCount = static_cast<int>(currentSettings->size());
-  activeNav().top = 0;  // category switches start the list at the top (no per-tab memory here)
   rebuildRowItems();
 }
 
@@ -741,12 +744,22 @@ void SettingsActivity::toggleCurrentSetting() {
     }
     setting.valueSetter((cur + 1) % totalValues);
   } else if (setting.type == SettingType::VALUE && setting.valuePtr != nullptr) {
-    const int8_t currentValue = SETTINGS.*(setting.valuePtr);
-    if (currentValue + setting.valueRange.step > setting.valueRange.max) {
-      SETTINGS.*(setting.valuePtr) = setting.valueRange.min;
-    } else {
-      SETTINGS.*(setting.valuePtr) = currentValue + setting.valueRange.step;
-    }
+    // Wide ranges (frontlight schedule hours/minutes, brightness) were a
+    // click-per-step cycle; the slider picker steps both ways and jumps.
+    const auto valuePtr = setting.valuePtr;
+    const auto& range = setting.valueRange;
+    const int largeStep = std::max<int>(range.step, (range.max - range.min) > 30 ? 10 : 5);
+    startActivityForResult(
+        std::make_unique<IntervalSelectionActivity>(renderer, mappedInput, "SettingValue", setting.nameId,
+                                                    SETTINGS.*valuePtr, range.min, range.max, range.step, largeStep),
+        [this, valuePtr](const ActivityResult& result) {
+          if (!result.isCancelled) {
+            SETTINGS.*valuePtr = static_cast<uint8_t>(std::get<IntervalResult>(result.data).value);
+            persistSettings();
+          }
+          requestUpdate();
+        });
+    return;
   } else if (setting.type == SettingType::ACTION) {
     auto resultHandler = [this](const ActivityResult&) { persistSettings(); };
 
